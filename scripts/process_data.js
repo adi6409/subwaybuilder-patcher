@@ -237,15 +237,55 @@ const processPlaceConnections = (place, rawBuildings, rawPlaces) => {
   neighborhoodConnections = neighborhoodConnections
     .filter((connection) => {
       return connection.size > 0;
-    })
-    .map((connection, i) => {
-      const id = i.toString();
-      finalNeighborhoods[connection.jobId].popIds.push(id);
+    });
+
+  // Scale pop sizes to ensure maximum is 2400 while maintaining accuracy
+  const MAX_POP_SIZE = 2400;
+  const MIN_POP_SIZE = 10; // Minimum pop size to avoid very small pops
+  
+  // Find the maximum pop size
+  const maxPopSize = Math.max(...neighborhoodConnections.map(connection => connection.size));
+  
+  // If max pop size exceeds 2400, scale all pops proportionally
+  if (maxPopSize > MAX_POP_SIZE) {
+    const scaleFactor = MAX_POP_SIZE / maxPopSize;
+    console.log(`Scaling pops for ${place.code}: max size ${maxPopSize} -> ${MAX_POP_SIZE} (scale factor: ${scaleFactor.toFixed(3)})`);
+    
+    let scaledCount = 0;
+    let minSizeAfterScaling = Infinity;
+    
+    neighborhoodConnections = neighborhoodConnections.map(connection => {
+      const scaledSize = Math.round(connection.size * scaleFactor);
+      // Ensure scaled size meets minimum threshold
+      const finalSize = Math.max(scaledSize, MIN_POP_SIZE);
+      
+      if (scaledSize !== connection.size) scaledCount++;
+      if (finalSize < minSizeAfterScaling) minSizeAfterScaling = finalSize;
+      
       return {
         ...connection,
-        id,
-      }
+        size: finalSize,
+      };
     });
+    
+    console.log(`  - Scaled ${scaledCount} pops, new min size: ${minSizeAfterScaling}`);
+  } else {
+    console.log(`Pops for ${place.code}: max size ${maxPopSize} (no scaling needed)`);
+  }
+
+  neighborhoodConnections = neighborhoodConnections.map((connection, i) => {
+    const id = i.toString();
+    finalNeighborhoods[connection.jobId].popIds.push(id);
+    return {
+      ...connection,
+      id,
+    }
+  });
+
+  // Validate scaling results
+  const finalMaxPopSize = Math.max(...neighborhoodConnections.map(connection => connection.size));
+  const finalMinPopSize = Math.min(...neighborhoodConnections.map(connection => connection.size));
+  console.log(`Final pop size range for ${place.code}: ${finalMinPopSize} - ${finalMaxPopSize}`);
 
   return {
     points: Object.values(finalNeighborhoods),
